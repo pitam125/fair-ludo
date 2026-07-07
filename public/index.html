@@ -2,50 +2,99 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Fair Ludo</title>
 <script src="/socket.io/socket.io.js"></script>
 <style>
   :root {
     --red: #e63946; --green: #2a9d8f; --yellow: #e9c46a; --blue: #457b9d;
-    --bg: #1d2130; --panel: #262b3d; --text: #eef1f7;
+    --bg: #0a1628; --panel: #142244; --text: #eef1f7;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; font-family: system-ui, -apple-system, sans-serif;
-    background: var(--bg); color: var(--text);
-    display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 20px;
+    background: var(--bg);
+    color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 20px;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 20px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 20px),
+      radial-gradient(circle at 50% 50%, rgba(69,123,157,0.15) 0%, transparent 50%);
+    background-size: 28px 28px, 28px 28px, 100% 100%;
   }
-  h1 { font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px; }
-  .sub { opacity: 0.6; font-size: 14px; margin-bottom: 20px; }
+  h1 {
+    font-weight: 700; letter-spacing: 1px; margin-bottom: 4px;
+    font-size: 28px;
+    background: linear-gradient(135deg, #e63946, #e9c46a, #2a9d8f, #457b9d);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .sub { opacity: 0.6; font-size: 13px; margin-bottom: 20px; }
   .panel {
-    background: var(--panel); border-radius: 12px; padding: 20px;
+    background: var(--panel); border-radius: 16px; padding: 24px;
     margin-bottom: 16px; width: 100%; max-width: 480px;
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
   }
   .panel input {
-    padding: 10px; border-radius: 8px; border: 1px solid #444; background: #1a1e2b;
-    color: var(--text); width: 100%; margin-bottom: 10px; font-size: 15px;
+    padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(0,0,0,0.3); color: var(--text);
+    width: 100%; margin-bottom: 10px; font-size: 15px;
+    transition: border 0.2s;
   }
+  .panel input:focus { border-color: #4361ee; outline: none; }
   .panel button, .controls button {
-    padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer;
-    background: #4361ee; color: white; font-weight: 600; font-size: 15px; margin-right: 8px;
+    padding: 12px 20px; border-radius: 10px; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #4361ee, #3a56d4);
+    color: white; font-weight: 600; font-size: 15px; margin-right: 8px;
+    box-shadow: 0 4px 12px rgba(67,97,238,0.3);
+    transition: transform 0.15s, box-shadow 0.15s;
   }
-  .panel button:disabled, .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .panel button:hover, .controls button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(67,97,238,0.45);
+  }
+  .panel button:disabled, .controls button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
   .row { display: flex; gap: 10px; }
   #lobbyList { list-style: none; padding: 0; margin: 10px 0; }
   #lobbyList li { padding: 6px 0; }
   .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
   #game { display: none; flex-direction: column; align-items: center; }
-  #board { background: #0f1220; border-radius: 8px; }
-  .controls { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
+  #board {
+    background: #0a1628; border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    border: 2px solid rgba(255,255,255,0.08);
+  }
+  .controls { margin-top: 16px; display: flex; align-items: center; gap: 16px; }
   #turnBanner { font-size: 16px; margin: 10px 0; min-height: 22px; }
-  #roll { font-size: 22px; font-weight: 700; width: 44px; text-align: center; }
+  #diceWrap {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  #dice {
+    width: 56px; height: 56px;
+    background: linear-gradient(135deg, #f5f5f5, #d0d0d0);
+    border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 800; color: #222;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.5);
+    border: 2px solid #bbb;
+    position: relative;
+    overflow: hidden;
+  }
+  #dice::after {
+    content: "Pitam";
+    position: absolute; bottom: 2px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 8px; font-weight: 700; color: rgba(0,0,0,0.35);
+    letter-spacing: 0.5px;
+  }
   .hint { font-size: 13px; opacity: 0.65; margin-top: 6px; }
 </style>
 </head>
 <body>
 
 <h1>Fair Ludo</h1>
-<div class="sub">Every dice roll is generated server-side with a cryptographic RNG — no color is ever favored.</div>
+<div class="sub">Every dice roll is generated server-side with a cryptographic RNG, no color is ever favored.</div>
 
 <div class="panel" id="lobbyPanel">
   <div class="row">
@@ -72,7 +121,9 @@
   <canvas id="board" width="600" height="600"></canvas>
   <div class="controls">
     <button id="rollBtn">Roll Dice</button>
-    <div id="roll">–</div>
+    <div id="diceWrap">
+      <div id="dice">-</div>
+    </div>
   </div>
   <div class="hint">Click a highlighted token to move it.</div>
 </div>
@@ -81,6 +132,7 @@
 const socket = io();
 const COLORS = ["red", "green", "yellow", "blue"];
 const HEX = { red: "#e63946", green: "#2a9d8f", yellow: "#e9c46a", blue: "#457b9d" };
+const HEX_LIGHT = { red: "#f48b97", green: "#6fc4b8", yellow: "#f0d99e", blue: "#7a9fc0" };
 const START_OFFSET = { red: 0, green: 13, yellow: 26, blue: 39 };
 const TRACK_LEN = 52, HOME_STRETCH_LEN = 6, FINISH_STEP = TRACK_LEN + HOME_STRETCH_LEN;
 const SAFE_CELLS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -168,62 +220,209 @@ function tokenPixelPos(color, step, tokenIdx) {
   if (step < FINISH_STEP) {
     return cellCenterPx(HOME_STRETCH[color][step - TRACK_LEN]);
   }
-  return cellCenterPx([7,7]); // finished -> center
+  return cellCenterPx([7,7]);
 }
 
 const canvas = document.getElementById("board");
 const ctx = canvas.getContext("2d");
 
+function drawStar(cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    const ia = angle + Math.PI / 5;
+    ctx.lineTo(cx + Math.cos(ia) * (r * 0.4), cy + Math.sin(ia) * (r * 0.4));
+  }
+  ctx.closePath();
+}
+
 function drawBoardBase() {
-  ctx.fillStyle = "#0f1220";
+  // Background
+  ctx.fillStyle = "#0a1628";
   ctx.fillRect(0, 0, 600, 600);
 
-  // yards
-  ctx.fillStyle = HEX.red; ctx.fillRect(0, 0, 6*CELL, 6*CELL);
-  ctx.fillStyle = HEX.green; ctx.fillRect(9*CELL, 0, 6*CELL, 6*CELL);
-  ctx.fillStyle = HEX.yellow; ctx.fillRect(9*CELL, 9*CELL, 6*CELL, 6*CELL);
-  ctx.fillStyle = HEX.blue; ctx.fillRect(0, 9*CELL, 6*CELL, 6*CELL);
+  // Subtle background pattern: diagonal stripes + dots
+  ctx.save();
+  ctx.globalAlpha = 0.03;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1;
+  for (let i = -600; i < 600; i += 20) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0); ctx.lineTo(i + 600, 600);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.025;
+  ctx.fillStyle = "#ffffff";
+  for (let x = 10; x < 600; x += 30) {
+    for (let y = 10; y < 600; y += 30) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 
-  // inner yard squares (white)
-  ctx.fillStyle = "#1a1e2b";
-  [[0.7,0.7],[9.7,0.7],[9.7,9.7],[0.7,9.7]].forEach(([r,c]) => {
-    ctx.fillRect(c*CELL, r*CELL, 4.6*CELL, 4.6*CELL);
+  // Yards with gradient
+  const yardColors = [
+    { color: "red",    x: 0,   y: 0,   label: "RED" },
+    { color: "green",  x: 360, y: 0,   label: "GREEN" },
+    { color: "yellow", x: 360, y: 360, label: "YELLOW" },
+    { color: "blue",   x: 0,   y: 360, label: "BLUE" },
+  ];
+
+  yardColors.forEach(({ color, x, y, label }) => {
+    const grad = ctx.createLinearGradient(x, y, x + 240, y + 240);
+    grad.addColorStop(0, HEX[color]);
+    grad.addColorStop(1, HEX_LIGHT[color]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, 6 * CELL, 6 * CELL);
+
+    // Inner dark square
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    const ix = x + 0.7 * CELL, iy = y + 0.7 * CELL;
+    const iw = 4.6 * CELL;
+    ctx.fillRect(ix, iy, iw, iw);
+
+    // Four token circles in yard
+    const cx = x + 3 * CELL, cy = y + 3 * CELL;
+    const circleOffsets = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+    circleOffsets.forEach(([dx, dy]) => {
+      ctx.beginPath();
+      ctx.arc(cx + dx * 1.2 * CELL, cy + dy * 1.2 * CELL, 0.7 * CELL, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fill();
+      ctx.strokeStyle = HEX[color];
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    // Label
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.font = "bold 11px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x + 3 * CELL, y + 0.35 * CELL);
   });
 
-  // path cells
+  // Path cells
   PATH.forEach((cell, i) => {
-    const [px, py] = [cell[1]*CELL, cell[0]*CELL];
-    ctx.fillStyle = SAFE_CELLS.has(i) ? "#3a3f55" : "#20243a";
+    const [px, py] = [cell[1] * CELL, cell[0] * CELL];
+    const isSafe = SAFE_CELLS.has(i);
+    ctx.fillStyle = isSafe ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.06)";
     ctx.fillRect(px, py, CELL, CELL);
-    ctx.strokeStyle = "#0f1220";
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.lineWidth = 1;
     ctx.strokeRect(px, py, CELL, CELL);
+
+    if (isSafe) {
+      const [scx, scy] = cellCenterPx(cell);
+      drawStar(scx, scy, 10);
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.fill();
+    }
   });
 
-  // home stretches
+  // Colored arrows at entry points
+  const arrows = [
+    { color: "red",    cell: [6, 1], dir: "right" },
+    { color: "green",  cell: [1, 8], dir: "down" },
+    { color: "yellow", cell: [8, 13], dir: "left" },
+    { color: "blue",   cell: [13, 6], dir: "up" },
+  ];
+  arrows.forEach(({ color, cell, dir }) => {
+    const [cx, cy] = cellCenterPx(cell);
+    ctx.fillStyle = HEX[color];
+    ctx.beginPath();
+    const s = 8;
+    if (dir === "right") { ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx - s, cy + s); }
+    else if (dir === "down") { ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy - s); ctx.lineTo(cx, cy + s); }
+    else if (dir === "left") { ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy); ctx.lineTo(cx + s, cy + s); }
+    else { ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx + s, cy + s); ctx.lineTo(cx, cy - s); }
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Home stretches with gradient
   Object.entries(HOME_STRETCH).forEach(([color, cells]) => {
-    cells.forEach(cell => {
-      ctx.fillStyle = HEX[color] + "88";
-      ctx.fillRect(cell[1]*CELL, cell[0]*CELL, CELL, CELL);
+    cells.forEach((cell, idx) => {
+      const [px, py] = [cell[1] * CELL, cell[0] * CELL];
+      const alpha = 0.4 + (idx / cells.length) * 0.4;
+      ctx.fillStyle = HEX[color] + Math.floor(alpha * 255).toString(16).padStart(2, "0");
+      ctx.fillRect(px, py, CELL, CELL);
+      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px, py, CELL, CELL);
     });
   });
 
-  // center
-  ctx.fillStyle = "#f1faee";
-  ctx.beginPath();
-  ctx.moveTo(6*CELL,6*CELL); ctx.lineTo(9*CELL,6*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
-  ctx.closePath(); ctx.fillStyle = HEX.green; ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(9*CELL,6*CELL); ctx.lineTo(9*CELL,9*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
-  ctx.closePath(); ctx.fillStyle = HEX.yellow; ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(9*CELL,9*CELL); ctx.lineTo(6*CELL,9*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
-  ctx.closePath(); ctx.fillStyle = HEX.blue; ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(6*CELL,9*CELL); ctx.lineTo(6*CELL,6*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
-  ctx.closePath(); ctx.fillStyle = HEX.red; ctx.fill();
+  // Center: four triangles with gradient
+  const cx = 7.5 * CELL, cy = 7.5 * CELL;
+  const triangles = [
+    { color: "green",  pts: [[6,6],[9,6],[7.5,7.5]] },
+    { color: "yellow", pts: [[9,6],[9,9],[7.5,7.5]] },
+    { color: "blue",   pts: [[9,9],[6,9],[7.5,7.5]] },
+    { color: "red",    pts: [[6,9],[6,6],[7.5,7.5]] },
+  ];
+  triangles.forEach(({ color, pts }) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][1] * CELL, pts[0][0] * CELL);
+    ctx.lineTo(pts[1][1] * CELL, pts[1][0] * CELL);
+    ctx.lineTo(pts[2][1] * CELL, pts[2][0] * CELL);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(pts[0][1] * CELL, pts[0][0] * CELL, cx, cy);
+    g.addColorStop(0, HEX[color]);
+    g.addColorStop(1, HEX_LIGHT[color]);
+    ctx.fillStyle = g;
+    ctx.fill();
+  });
+
+  // Center star
+  drawStar(cx, cy, 14);
+  ctx.fillStyle = "rgba(255,255,255,0.3)";
+  ctx.fill();
 }
 
-let clickTargets = []; // {x,y,color,tokenIdx}
+function drawToken(x, y, color, canMove) {
+  // Map-pin / teardrop shape
+  const r = canMove ? 13 : 11;
+  ctx.save();
+
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.8, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fill();
+
+  // Pin body (teardrop)
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 1.2);
+  ctx.bezierCurveTo(x + r, y - r, x + r, y + r * 0.3, x, y + r);
+  ctx.bezierCurveTo(x - r, y + r * 0.3, x - r, y - r, x, y - r * 1.2);
+  ctx.closePath();
+
+  const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r * 1.5);
+  grad.addColorStop(0, HEX_LIGHT[color]);
+  grad.addColorStop(1, HEX[color]);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.lineWidth = canMove ? 3 : 1.5;
+  ctx.strokeStyle = canMove ? "#fff" : "rgba(0,0,0,0.4)";
+  ctx.stroke();
+
+  // Inner circle hole
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.35, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  ctx.fill();
+
+  ctx.restore();
+}
+
+let clickTargets = [];
 
 function render(state) {
   drawBoardBase();
@@ -237,7 +436,11 @@ function render(state) {
     const p = state.players[state.turnIndex];
     banner.textContent = isMyTurn ? "Your turn!" : `Waiting for ${p.name} (${p.color})...`;
   }
-  document.getElementById("roll").textContent = state.lastRoll ?? "–";
+
+  // Dice display
+  const diceEl = document.getElementById("dice");
+  diceEl.textContent = state.lastRoll ?? "-";
+
   document.getElementById("rollBtn").disabled = state.winner || !isMyTurn || !state.canRollAgain;
 
   const movable = (isMyTurn && !state.canRollAgain && state.lastRoll)
@@ -249,21 +452,12 @@ function render(state) {
     tokens.forEach((step, idx) => {
       const [x, y] = tokenPixelPos(color, step, idx);
       const canMove = isMyTurn && color === myColor && movable.includes(idx);
-
-      ctx.beginPath();
-      ctx.arc(x, y, canMove ? 13 : 11, 0, Math.PI*2);
-      ctx.fillStyle = HEX[color];
-      ctx.fill();
-      ctx.lineWidth = canMove ? 3 : 1.5;
-      ctx.strokeStyle = canMove ? "#fff" : "#00000066";
-      ctx.stroke();
-
+      drawToken(x, y, color, canMove);
       if (canMove) clickTargets.push({ x, y, tokenIdx: idx });
     });
   });
 }
 
-// Mirrors server movableTokens() just to decide what's clickable; server re-validates every move.
 function legalMovesClientSide(state, color, roll) {
   const tokens = state.tokens[color] || [];
   const options = [];
@@ -280,7 +474,7 @@ canvas.addEventListener("click", (e) => {
   const x = (e.clientX - rect.left) * (canvas.width / rect.width);
   const y = (e.clientY - rect.top) * (canvas.height / rect.height);
   for (const t of clickTargets) {
-    if (Math.hypot(t.x - x, t.y - y) < 16) {
+    if (Math.hypot(t.x - x, t.y - y) < 18) {
       socket.emit("moveToken", { tokenIdx: t.tokenIdx });
       return;
     }
