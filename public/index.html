@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Fair Ludo</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  :root {
+    --red: #e63946; --green: #2a9d8f; --yellow: #e9c46a; --blue: #457b9d;
+    --bg: #1d2130; --panel: #262b3d; --text: #eef1f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 20px;
+  }
+  h1 { font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .sub { opacity: 0.6; font-size: 14px; margin-bottom: 20px; }
+  .panel {
+    background: var(--panel); border-radius: 12px; padding: 20px;
+    margin-bottom: 16px; width: 100%; max-width: 480px;
+  }
+  .panel input {
+    padding: 10px; border-radius: 8px; border: 1px solid #444; background: #1a1e2b;
+    color: var(--text); width: 100%; margin-bottom: 10px; font-size: 15px;
+  }
+  .panel button, .controls button {
+    padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer;
+    background: #4361ee; color: white; font-weight: 600; font-size: 15px; margin-right: 8px;
+  }
+  .panel button:disabled, .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; }
+  #lobbyList { list-style: none; padding: 0; margin: 10px 0; }
+  #lobbyList li { padding: 6px 0; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+  #game { display: none; flex-direction: column; align-items: center; }
+  #board { background: #0f1220; border-radius: 8px; }
+  .controls { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
+  #turnBanner { font-size: 16px; margin: 10px 0; min-height: 22px; }
+  #roll { font-size: 22px; font-weight: 700; width: 44px; text-align: center; }
+  .hint { font-size: 13px; opacity: 0.65; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>Fair Ludo</h1>
+<div class="sub">Every dice roll is generated server-side with a cryptographic RNG — no color is ever favored.</div>
+
+<div class="panel" id="lobbyPanel">
+  <div class="row">
+    <input id="nameInput" placeholder="Your name" />
+  </div>
+  <div class="row">
+    <button id="createBtn">Create Room</button>
+  </div>
+  <hr style="border-color:#3a3f55; margin:16px 0;" />
+  <div class="row">
+    <input id="codeInput" placeholder="Room code" style="text-transform:uppercase" />
+    <button id="joinBtn">Join Room</button>
+  </div>
+
+  <div id="roomInfo" style="display:none; margin-top:16px;">
+    <div>Room code: <strong id="roomCodeShow"></strong> (share this with friends)</div>
+    <ul id="lobbyList"></ul>
+    <button id="startBtn">Start Game</button>
+  </div>
+</div>
+
+<div id="game">
+  <div id="turnBanner"></div>
+  <canvas id="board" width="600" height="600"></canvas>
+  <div class="controls">
+    <button id="rollBtn">Roll Dice</button>
+    <div id="roll">–</div>
+  </div>
+  <div class="hint">Click a highlighted token to move it.</div>
+</div>
+
+<script>
+const socket = io();
+const COLORS = ["red", "green", "yellow", "blue"];
+const HEX = { red: "#e63946", green: "#2a9d8f", yellow: "#e9c46a", blue: "#457b9d" };
+const START_OFFSET = { red: 0, green: 13, yellow: 26, blue: 39 };
+const TRACK_LEN = 52, HOME_STRETCH_LEN = 6, FINISH_STEP = TRACK_LEN + HOME_STRETCH_LEN;
+const SAFE_CELLS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+let myColor = null, myId = null, roomCode = null, latestState = null;
+
+const nameInput = document.getElementById("nameInput");
+const codeInput = document.getElementById("codeInput");
+
+document.getElementById("createBtn").onclick = () => {
+  socket.emit("createRoom", { name: nameInput.value }, handleJoinResult);
+};
+document.getElementById("joinBtn").onclick = () => {
+  socket.emit("joinRoom", { name: nameInput.value, code: codeInput.value }, handleJoinResult);
+};
+document.getElementById("startBtn").onclick = () => socket.emit("startGame");
+document.getElementById("rollBtn").onclick = () => socket.emit("rollDice");
+
+function handleJoinResult(res) {
+  if (res.error) { alert(res.error); return; }
+  roomCode = res.code;
+  myColor = res.color;
+  document.getElementById("roomInfo").style.display = "block";
+  document.getElementById("roomCodeShow").textContent = roomCode;
+}
+
+socket.on("connect", () => { myId = socket.id; });
+
+socket.on("lobby", ({ players }) => {
+  const list = document.getElementById("lobbyList");
+  list.innerHTML = "";
+  players.forEach(p => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="swatch" style="background:${HEX[p.color]}"></span>${p.name} (${p.color})`;
+    list.appendChild(li);
+  });
+});
+
+socket.on("errorMsg", (msg) => alert(msg));
+
+socket.on("state", (state) => {
+  latestState = state;
+  document.getElementById("lobbyPanel").style.display = "none";
+  document.getElementById("game").style.display = "flex";
+  render(state);
+});
+
+// ---------- Board geometry (15x15 grid) ----------
+const CELL = 40;
+const PATH = [
+  [6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
+  [1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],
+  [8,14],[8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],
+  [14,7],[14,6],[13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]
+];
+const HOME_STRETCH = {
+  red:    [[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],
+  green:  [[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],
+  yellow: [[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],
+  blue:   [[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],
+};
+const YARD_CENTER = {
+  red: [2.5, 2.5], green: [2.5, 12.5], yellow: [12.5, 12.5], blue: [12.5, 2.5]
+};
+
+function globalCellFor(color, step) {
+  if (step < 0 || step >= TRACK_LEN) return null;
+  return (START_OFFSET[color] + step) % TRACK_LEN;
+}
+
+function cellCenterPx([r, c]) {
+  return [c * CELL + CELL / 2, r * CELL + CELL / 2];
+}
+
+function tokenPixelPos(color, step, tokenIdx) {
+  if (step === -1) {
+    const [ry, rc] = YARD_CENTER[color];
+    const jitter = [[-0.6,-0.6],[0.6,-0.6],[-0.6,0.6],[0.6,0.6]][tokenIdx];
+    return [(rc + jitter[1]) * CELL, (ry + jitter[0]) * CELL];
+  }
+  if (step < TRACK_LEN) {
+    const g = globalCellFor(color, step);
+    return cellCenterPx(PATH[g]);
+  }
+  if (step < FINISH_STEP) {
+    return cellCenterPx(HOME_STRETCH[color][step - TRACK_LEN]);
+  }
+  return cellCenterPx([7,7]); // finished -> center
+}
+
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+
+function drawBoardBase() {
+  ctx.fillStyle = "#0f1220";
+  ctx.fillRect(0, 0, 600, 600);
+
+  // yards
+  ctx.fillStyle = HEX.red; ctx.fillRect(0, 0, 6*CELL, 6*CELL);
+  ctx.fillStyle = HEX.green; ctx.fillRect(9*CELL, 0, 6*CELL, 6*CELL);
+  ctx.fillStyle = HEX.yellow; ctx.fillRect(9*CELL, 9*CELL, 6*CELL, 6*CELL);
+  ctx.fillStyle = HEX.blue; ctx.fillRect(0, 9*CELL, 6*CELL, 6*CELL);
+
+  // inner yard squares (white)
+  ctx.fillStyle = "#1a1e2b";
+  [[0.7,0.7],[9.7,0.7],[9.7,9.7],[0.7,9.7]].forEach(([r,c]) => {
+    ctx.fillRect(c*CELL, r*CELL, 4.6*CELL, 4.6*CELL);
+  });
+
+  // path cells
+  PATH.forEach((cell, i) => {
+    const [px, py] = [cell[1]*CELL, cell[0]*CELL];
+    ctx.fillStyle = SAFE_CELLS.has(i) ? "#3a3f55" : "#20243a";
+    ctx.fillRect(px, py, CELL, CELL);
+    ctx.strokeStyle = "#0f1220";
+    ctx.strokeRect(px, py, CELL, CELL);
+  });
+
+  // home stretches
+  Object.entries(HOME_STRETCH).forEach(([color, cells]) => {
+    cells.forEach(cell => {
+      ctx.fillStyle = HEX[color] + "88";
+      ctx.fillRect(cell[1]*CELL, cell[0]*CELL, CELL, CELL);
+    });
+  });
+
+  // center
+  ctx.fillStyle = "#f1faee";
+  ctx.beginPath();
+  ctx.moveTo(6*CELL,6*CELL); ctx.lineTo(9*CELL,6*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
+  ctx.closePath(); ctx.fillStyle = HEX.green; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(9*CELL,6*CELL); ctx.lineTo(9*CELL,9*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
+  ctx.closePath(); ctx.fillStyle = HEX.yellow; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(9*CELL,9*CELL); ctx.lineTo(6*CELL,9*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
+  ctx.closePath(); ctx.fillStyle = HEX.blue; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(6*CELL,9*CELL); ctx.lineTo(6*CELL,6*CELL); ctx.lineTo(7.5*CELL,7.5*CELL);
+  ctx.closePath(); ctx.fillStyle = HEX.red; ctx.fill();
+}
+
+let clickTargets = []; // {x,y,color,tokenIdx}
+
+function render(state) {
+  drawBoardBase();
+  clickTargets = [];
+
+  const isMyTurn = state.players[state.turnIndex]?.id === myId;
+  const banner = document.getElementById("turnBanner");
+  if (state.winner) {
+    banner.textContent = `🎉 ${state.winner.toUpperCase()} wins!`;
+  } else {
+    const p = state.players[state.turnIndex];
+    banner.textContent = isMyTurn ? "Your turn!" : `Waiting for ${p.name} (${p.color})...`;
+  }
+  document.getElementById("roll").textContent = state.lastRoll ?? "–";
+  document.getElementById("rollBtn").disabled = state.winner || !isMyTurn || !state.canRollAgain;
+
+  const movable = (isMyTurn && !state.canRollAgain && state.lastRoll)
+    ? legalMovesClientSide(state, myColor, state.lastRoll)
+    : [];
+
+  COLORS.forEach(color => {
+    const tokens = state.tokens[color] || [];
+    tokens.forEach((step, idx) => {
+      const [x, y] = tokenPixelPos(color, step, idx);
+      const canMove = isMyTurn && color === myColor && movable.includes(idx);
+
+      ctx.beginPath();
+      ctx.arc(x, y, canMove ? 13 : 11, 0, Math.PI*2);
+      ctx.fillStyle = HEX[color];
+      ctx.fill();
+      ctx.lineWidth = canMove ? 3 : 1.5;
+      ctx.strokeStyle = canMove ? "#fff" : "#00000066";
+      ctx.stroke();
+
+      if (canMove) clickTargets.push({ x, y, tokenIdx: idx });
+    });
+  });
+}
+
+// Mirrors server movableTokens() just to decide what's clickable; server re-validates every move.
+function legalMovesClientSide(state, color, roll) {
+  const tokens = state.tokens[color] || [];
+  const options = [];
+  tokens.forEach((step, idx) => {
+    if (step === FINISH_STEP) return;
+    if (step === -1) { if (roll === 6) options.push(idx); return; }
+    if (step + roll <= FINISH_STEP) options.push(idx);
+  });
+  return options;
+}
+
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  for (const t of clickTargets) {
+    if (Math.hypot(t.x - x, t.y - y) < 16) {
+      socket.emit("moveToken", { tokenIdx: t.tokenIdx });
+      return;
+    }
+  }
+});
+
+drawBoardBase();
+</script>
+</body>
+</html>
